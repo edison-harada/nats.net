@@ -560,6 +560,53 @@ public class KeyValueStoreTest
     [SkipIfNatsServerTheory(versionEarlierThan: "2.11")]
     [InlineData(NatsRequestReplyMode.Direct)]
     [InlineData(NatsRequestReplyMode.SharedInbox)]
+    public async Task TestUpdateMessageTTL(NatsRequestReplyMode mode)
+    {
+        var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var cancellationToken = cts.Token;
+
+        await using var server = await NatsServerProcess.StartAsync();
+        await using var nats = new NatsConnection(new NatsOpts { Url = server.Url, RequestReplyMode = mode });
+
+        var js = new NatsJSContext(nats);
+        var kv = new NatsKVContext(js);
+
+        var store = await kv.CreateStoreAsync(new NatsKVConfig("kv1") { LimitMarkerTTL = TimeSpan.FromSeconds(2) }, cancellationToken: cancellationToken);
+
+        for (var i = 0; i < 10; i++)
+        {
+            await store.CreateAsync($"k{i}", $"v{i}", cancellationToken: cancellationToken);
+            await store.UpdateAsync($"k{i}", $"v{i}", 1, TimeSpan.FromSeconds(2), cancellationToken: cancellationToken);
+        }
+
+        var state = await store.GetStatusAsync(cancellationToken);
+        Assert.Equal(10, state.Info.State.Messages);
+        Assert.Equal(1ul, state.Info.State.FirstSeq);
+        Assert.Equal(10ul, state.Info.State.LastSeq);
+
+        await Retry.Until(
+            reason: "messages are deleted",
+            condition: async () =>
+            {
+                var state1 = await store.GetStatusAsync(cancellationToken);
+                _output.WriteLine($"Messages: {state1.Info.State.Messages}");
+                _output.WriteLine($"FirstSeq: {state1.Info.State.FirstSeq}");
+                _output.WriteLine($"LastSeq: {state1.Info.State.LastSeq}");
+
+                return state1.Info.State is { Messages: 0, FirstSeq: 21, LastSeq: 20 };
+            },
+            retryDelay: TimeSpan.FromSeconds(2),
+            timeout: TimeSpan.FromSeconds(30));
+
+        state = await store.GetStatusAsync(cancellationToken);
+        Assert.Equal(0, state.Info.State.Messages);
+        Assert.Equal(21ul, state.Info.State.FirstSeq);
+        Assert.Equal(20ul, state.Info.State.LastSeq);
+    }
+
+    [SkipIfNatsServerTheory(versionEarlierThan: "2.11")]
+    [InlineData(NatsRequestReplyMode.Direct)]
+    [InlineData(NatsRequestReplyMode.SharedInbox)]
     public async Task TestTTLMessageWhenTTLDisabledOnStream(NatsRequestReplyMode mode)
     {
         var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));

@@ -575,8 +575,8 @@ public class KeyValueStoreTest
 
         for (var i = 0; i < 10; i++)
         {
-            await store.CreateAsync($"k{i}", $"v{i}", cancellationToken: cancellationToken);
-            await store.UpdateAsync($"k{i}", $"v{i}", 1, TimeSpan.FromSeconds(2), cancellationToken: cancellationToken);
+            var revision = await store.CreateAsync($"k{i}", $"v{i}", cancellationToken: cancellationToken);
+            await store.UpdateAsync($"k{i}", $"v{i}", revision, TimeSpan.FromSeconds(2), cancellationToken: cancellationToken);
         }
 
         var state = await store.GetStatusAsync(cancellationToken);

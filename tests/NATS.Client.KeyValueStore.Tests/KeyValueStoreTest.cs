@@ -571,6 +571,16 @@ public class KeyValueStoreTest
         var js = new NatsJSContext(nats);
         var kv = new NatsKVContext(js);
 
+        // Check TTL support
+        var exception = await Assert.ThrowsAsync<NatsKVException>(async () =>
+        {
+            var store1 = await kv.CreateStoreAsync(new NatsKVConfig("kv0") { LimitMarkerTTL = TimeSpan.Zero }, cancellationToken: cancellationToken);
+            await store1.CreateAsync("k1", "v1", cancellationToken: cancellationToken);
+            await store1.UpdateAsync("k1", "v2", 1, TimeSpan.FromSeconds(60), cancellationToken: cancellationToken);
+        });
+
+        Assert.Equal("This store does not support TTL", exception.Message);
+
         var store = await kv.CreateStoreAsync(new NatsKVConfig("kv1") { LimitMarkerTTL = TimeSpan.FromSeconds(2) }, cancellationToken: cancellationToken);
 
         for (var i = 0; i < 10; i++)

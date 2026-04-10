@@ -198,11 +198,16 @@ public class NatsKVStore : INatsKVStore
     }
 
     /// <inheritdoc />
-    public async ValueTask<ulong> UpdateAsync<T>(string key, T value, ulong revision, INatsSerialize<T>? serializer = default, CancellationToken cancellationToken = default) => await UpdateAsync(key, value, revision, TimeSpan.Zero, serializer, cancellationToken);
+    public ValueTask<ulong> UpdateAsync<T>(string key, T value, ulong revision, INatsSerialize<T>? serializer = default, CancellationToken cancellationToken = default) => UpdateAsync(key, value, revision, TimeSpan.Zero, serializer, cancellationToken);
 
     /// <inheritdoc />
     public async ValueTask<ulong> UpdateAsync<T>(string key, T value, ulong revision, TimeSpan ttl, INatsSerialize<T>? serializer = default, CancellationToken cancellationToken = default)
     {
+        if (ttl > TimeSpan.Zero && !_supportsTTL)
+        {
+            return ThisStoreDoesNotSupportTTLException;
+        }
+
         var result = await TryUpdateInternalAsync(key, value, revision, ttl, serializer, cancellationToken);
 
         if (!result.Success)
@@ -217,7 +222,15 @@ public class NatsKVStore : INatsKVStore
     public ValueTask<NatsResult<ulong>> TryUpdateAsync<T>(string key, T value, ulong revision, INatsSerialize<T>? serializer = default, CancellationToken cancellationToken = default) => TryUpdateAsync(key, value, revision, TimeSpan.Zero, serializer, cancellationToken);
 
     /// <inheritdoc />
-    public ValueTask<NatsResult<ulong>> TryUpdateAsync<T>(string key, T value, ulong revision, TimeSpan ttl, INatsSerialize<T>? serializer = default, CancellationToken cancellationToken = default) => TryUpdateInternalAsync(key, value, revision, ttl, serializer, cancellationToken);
+    public async ValueTask<NatsResult<ulong>> TryUpdateAsync<T>(string key, T value, ulong revision, TimeSpan ttl, INatsSerialize<T>? serializer = default, CancellationToken cancellationToken = default) {
+
+        if (ttl > TimeSpan.Zero && !_supportsTTL)
+        {
+            return ThisStoreDoesNotSupportTTLException;
+        }
+
+        return await TryUpdateInternalAsync(key, value, revision, ttl, serializer, cancellationToken);
+    }
 
     /// <inheritdoc />
     public async ValueTask DeleteAsync(string key, NatsKVDeleteOpts? opts = default, CancellationToken cancellationToken = default)
